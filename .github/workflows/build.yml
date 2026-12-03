@@ -1,0 +1,22 @@
+name: Build
+on: [push, workflow_dispatch]
+jobs:
+  b:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -n 1)
+          PL=$(ls -d $ANDROID_HOME/platforms/android-* | sort -V | tail -n 1)/android.jar
+          mkdir -p out/cls out/dex
+          $BT/aapt2 link -o out/base.apk -I $PL --manifest AndroidManifest.xml
+          javac -g:none -source 8 -target 8 -cp $PL -d out/cls $(find src -name '*.java')
+          $BT/d8 --release --min-api 29 --lib $PL --output out/dex $(find out/cls -name '*.class')
+          cd out/dex && zip -j ../base.apk classes.dex && cd ../..
+          $BT/zipalign -p -f 4 out/base.apk out/aligned.apk
+          keytool -genkeypair -keystore out/k.jks -storepass 123456 -keypass 123456 -alias a -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=m"
+          $BT/apksigner sign --ks out/k.jks --ks-pass pass:123456 --out MinMsg.apk out/aligned.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MinMsg
+          path: MinMsg.apk
